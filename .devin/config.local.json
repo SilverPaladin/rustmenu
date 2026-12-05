@@ -1,0 +1,17 @@
+{
+    "permissions": {
+        "allow": [
+            "Exec(printf)",
+            "Exec(sed)",
+            "Exec(.agents/skills/writing-laravel-rust-apps/scripts/docs-path.sh)",
+            "Exec(fd)",
+            "Exec(ls)",
+            "Exec(wc)",
+            "Exec(grep)",
+            "Exec(command)",
+            "Exec(sqlite3)",
+            "Exec(git)",
+            "Exec(IFS= read)"
+        ]
+    }
+}
