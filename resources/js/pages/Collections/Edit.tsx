@@ -1,4 +1,4 @@
-import { Badge, Breadcrumbs, Button, Callout, Card, Heading, Input, Modal, Text, Textarea } from '@fluxui-dev/react';
+import { Breadcrumbs, Button, Callout, Card, Heading, Input, Modal, Text, Textarea } from '@fluxui-dev/react';
 import { Form, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import CollectionImage from '../../components/CollectionImage';
@@ -189,9 +189,9 @@ export default function CollectionEdit({ collection }: { collection: Collection 
                             <Input
                                 name="font_size"
                                 type="number"
-                                min="12"
-                                max="100"
-                                label="Font size (px)"
+                                min="10"
+                                max="80"
+                                label="Base font size (px)"
                                 defaultValue={String(collection.font_size ?? 30)}
                             />
                             <Button type="submit" variant="primary">
@@ -245,9 +245,9 @@ export default function CollectionEdit({ collection }: { collection: Collection 
                         ) : (
                             <div className="flex flex-wrap gap-2">
                                 {columns.map((c) => (
-                                    <Badge key={c.id}>
-                                        {c.screen?.name ?? 'Screen'} /{c.name}
-                                    </Badge>
+                                    <Button key={c.id} size="xs" href={`/screens/${c.screen_id}`}>
+                                        {c.screen?.name ?? 'Screen'} / {c.name}
+                                    </Button>
                                 ))}
                             </div>
                         )}

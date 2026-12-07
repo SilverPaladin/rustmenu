@@ -39,7 +39,12 @@ function ColumnEditor({ column, collections }: { column: Column; collections: Co
             {column.collection && (
                 <div className="mt-3 flex items-center gap-2">
                     <CollectionImage collection={column.collection} className="size-7" />
-                    <Text size="sm">{column.collection.name}</Text>
+                    <Text size="sm" className="min-w-0 flex-1 truncate">
+                        {column.collection.name}
+                    </Text>
+                    <Button size="xs" href={`/collections/${column.collection.id}`}>
+                        Edit
+                    </Button>
                 </div>
             )}
         </Card>
@@ -87,7 +92,21 @@ export default function ScreenEdit({ screen, collections }: { screen: Screen; co
                     </Button>
                 </div>
             </div>
-            <div className="grid gap-6 xl:grid-cols-[1fr_420px]">
+            <div className="grid gap-6">
+                <div>
+                    <div className="mb-4 flex items-center justify-between">
+                        <Heading size="lg">Preview</Heading>
+                        <Button href={`/viewer?screen=${screen.id}`} target="_blank" size="sm">
+                            Live
+                        </Button>
+                    </div>
+                    <Card variant="muted">
+                        <ScreenPreview screen={screen} halfHeight />
+                    </Card>
+                    <Text size="sm" variant="subtle" className="mt-3">
+                        The preview is approximate; use live view for exact behavior.
+                    </Text>
+                </div>
                 <div>
                     <div className="mb-4 flex items-center justify-between">
                         <Heading size="lg">Columns</Heading>
@@ -118,20 +137,6 @@ export default function ScreenEdit({ screen, collections }: { screen: Screen; co
                             ))}
                         </div>
                     )}
-                </div>
-                <div>
-                    <div className="mb-4 flex items-center justify-between">
-                        <Heading size="lg">Preview</Heading>
-                        <Button href={`/viewer?screen=${screen.id}`} target="_blank" size="sm">
-                            Live
-                        </Button>
-                    </div>
-                    <Card variant="muted">
-                        <ScreenPreview screen={screen} />
-                    </Card>
-                    <Text size="sm" variant="subtle" className="mt-3">
-                        The preview is approximate; use live view for exact behavior.
-                    </Text>
                 </div>
             </div>
         </AppLayout>

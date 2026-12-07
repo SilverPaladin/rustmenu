@@ -6,6 +6,65 @@ import SafeInlineHtml from '../../components/SafeInlineHtml';
 import type { Collection, Column, Item, Screen } from '../../types/menu';
 
 const IDLE_TIMEOUT_MS = 3000;
+const MIN_ITEM_FONT_SIZE = 10;
+const MAX_ITEM_FONT_SIZE = 80;
+const AUTO_GROWTH_FACTOR = 1.5;
+const ITEM_LINE_HEIGHT = 1.15;
+const MEASUREMENT_FONT_SIZE = 100;
+
+function useAutoFitFontSize(serializedNames: string, baseSize: number) {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [fontSize, setFontSize] = useState(baseSize);
+
+    useEffect(() => {
+        const element = containerRef.current;
+        if (!element) return;
+
+        const names = JSON.parse(serializedNames) as string[];
+        const base = Math.max(MIN_ITEM_FONT_SIZE, baseSize);
+        const maximum = Math.min(MAX_ITEM_FONT_SIZE, base * AUTO_GROWTH_FACTOR);
+        const context = document.createElement('canvas').getContext('2d');
+        let cancelled = false;
+
+        const update = () => {
+            if (cancelled) return;
+
+            const width = element.clientWidth - 8;
+            const height = element.clientHeight - 4;
+
+            if (width <= 0 || height <= 0 || names.length === 0) {
+                setFontSize(maximum);
+                return;
+            }
+
+            let widthFit = maximum;
+            if (context) {
+                const style = window.getComputedStyle(element);
+                context.font = `700 ${MEASUREMENT_FONT_SIZE}px ${style.fontFamily}`;
+                const widest = Math.max(...names.map((name) => context.measureText(name).width), 1);
+                widthFit = (width * MEASUREMENT_FONT_SIZE) / widest;
+            }
+
+            const heightFit = height / (names.length * ITEM_LINE_HEIGHT);
+            const next = Math.max(MIN_ITEM_FONT_SIZE, Math.min(maximum, widthFit, heightFit));
+            const quantized = Math.floor(next * 2) / 2;
+            setFontSize((current) => (Math.abs(current - quantized) >= 0.5 ? quantized : current));
+        };
+
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(element);
+        void document.fonts.ready.then(update);
+
+        return () => {
+            cancelled = true;
+            observer.disconnect();
+        };
+    }, [serializedNames, baseSize]);
+
+    return { containerRef, fontSize };
+}
+
 function ItemRow({ item }: { item: Item }) {
     const [name, setName] = useState(item.name);
     useEffect(() => setName(item.name), [item.name]);
@@ -48,7 +107,9 @@ function ItemRow({ item }: { item: Item }) {
 function CollectionColumn({ column, collections, idle }: { column: Column; collections: Collection[]; idle: boolean }) {
     const c = column.collection!;
     const active = (c.items ?? []).filter((i) => i.active);
-    const size = c.font_size ?? 30;
+    const baseSize = c.font_size ?? 30;
+    const serializedNames = JSON.stringify(active.map((i) => i.name));
+    const { containerRef, fontSize } = useAutoFitFontSize(serializedNames, baseSize);
     return (
         <div className="flex min-w-0 flex-1 flex-col items-center overflow-hidden rounded px-2 py-3 text-center">
             <Modal
@@ -69,8 +130,8 @@ function CollectionColumn({ column, collections, idle }: { column: Column; colle
                         type="number"
                         min="10"
                         max="80"
-                        label="Font size"
-                        defaultValue={String(size)}
+                        label="Base font size"
+                        defaultValue={String(baseSize)}
                     />
                     <Input name="image" type="file" label="Replacement image" accept="image/jpeg,image/png" />
                     <Button type="submit" variant="primary">
@@ -103,14 +164,18 @@ function CollectionColumn({ column, collections, idle }: { column: Column; colle
                     <SafeInlineHtml html={c.volume} />
                 </div>
             )}
-            <div className="mt-4 flex-1 overflow-hidden" style={{ fontSize: size, lineHeight: 1.2 }}>
+            <div
+                ref={containerRef}
+                className="mt-4 min-h-0 w-full flex-1 overflow-hidden"
+                style={{ fontSize, lineHeight: ITEM_LINE_HEIGHT }}
+            >
                 {active.length === 0 ? (
-                    <div className="text-2xl font-bold text-red-500">Out of Stock</div>
+                    <div className="text-2xl font-bold whitespace-nowrap text-red-500">Out of Stock</div>
                 ) : (
                     active.map((i) => (
                         <button
                             key={i.id}
-                            className={`block w-full ${idle ? '' : 'hover:font-bold'}`}
+                            className={`block w-full truncate ${idle ? '' : 'hover:font-bold'}`}
                             title="Click to hide"
                             onClick={() =>
                                 router.patch(`/viewer/items/${i.id}`, { active: false }, { preserveScroll: true })
@@ -129,24 +194,24 @@ function CollectionColumn({ column, collections, idle }: { column: Column; colle
                     onClick={() =>
                         router.patch(
                             `/viewer/collections/${c.id}`,
-                            { font_size: Math.max(10, size - 1) },
+                            { font_size: Math.max(10, baseSize - 1) },
                             { preserveScroll: true },
                         )
                     }
                 >
-                    - Font
+                    - Base size
                 </Button>
                 <Button
                     size="xs"
                     onClick={() =>
                         router.patch(
                             `/viewer/collections/${c.id}`,
-                            { font_size: Math.min(80, size + 1) },
+                            { font_size: Math.min(80, baseSize + 1) },
                             { preserveScroll: true },
                         )
                     }
                 >
-                    + Font
+                    + Base size
                 </Button>
                 <Modal
                     name={`items-${c.id}`}
@@ -211,7 +276,7 @@ function EmptyColumn({ column, collections }: { column: Column; collections: Col
                     <Input name="name" label="Name" required />
                     <Input name="puff_count" label="Puff count" />
                     <Input name="volume" label="Volume" />
-                    <Input name="font_size" type="number" label="Font size" defaultValue="32" />
+                    <Input name="font_size" type="number" label="Base font size" defaultValue="32" />
                     <Input name="image" type="file" label="Image" accept="image/jpeg,image/png" />
                     <Button type="submit" variant="primary">
                         Create
