@@ -1,4 +1,5 @@
-import { Button, Input, Modal, Select } from '@fluxui-dev/react';
+import { Button, Input, Modal, Select, Toggle } from '@fluxui-dev/react';
+import { EyeIcon, EyeSlashIcon, MinusIcon, PlusIcon, TrashIcon } from '@fluxui-dev/react/icons';
 import { Form, Link, router, usePoll } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import CollectionImage from '../../components/CollectionImage';
@@ -8,21 +9,19 @@ import type { Collection, Column, Item, Screen } from '../../types/menu';
 const IDLE_TIMEOUT_MS = 3000;
 const MIN_ITEM_FONT_SIZE = 10;
 const MAX_ITEM_FONT_SIZE = 80;
-const AUTO_GROWTH_FACTOR = 1.5;
 const ITEM_LINE_HEIGHT = 1.15;
 const MEASUREMENT_FONT_SIZE = 100;
 
-function useAutoFitFontSize(serializedNames: string, baseSize: number) {
+function useAutoFitFontSize(serializedNames: string, minimumSize: number) {
     const containerRef = useRef<HTMLDivElement>(null);
-    const [fontSize, setFontSize] = useState(baseSize);
+    const [fontSize, setFontSize] = useState(minimumSize);
 
     useEffect(() => {
         const element = containerRef.current;
         if (!element) return;
 
         const names = JSON.parse(serializedNames) as string[];
-        const base = Math.max(MIN_ITEM_FONT_SIZE, baseSize);
-        const maximum = Math.min(MAX_ITEM_FONT_SIZE, base * AUTO_GROWTH_FACTOR);
+        const minimum = Math.min(MAX_ITEM_FONT_SIZE, Math.max(MIN_ITEM_FONT_SIZE, minimumSize));
         const context = document.createElement('canvas').getContext('2d');
         let cancelled = false;
 
@@ -33,11 +32,11 @@ function useAutoFitFontSize(serializedNames: string, baseSize: number) {
             const height = element.clientHeight - 4;
 
             if (width <= 0 || height <= 0 || names.length === 0) {
-                setFontSize(maximum);
+                setFontSize(minimum);
                 return;
             }
 
-            let widthFit = maximum;
+            let widthFit = MAX_ITEM_FONT_SIZE;
             if (context) {
                 const style = window.getComputedStyle(element);
                 context.font = `700 ${MEASUREMENT_FONT_SIZE}px ${style.fontFamily}`;
@@ -46,7 +45,8 @@ function useAutoFitFontSize(serializedNames: string, baseSize: number) {
             }
 
             const heightFit = height / (names.length * ITEM_LINE_HEIGHT);
-            const next = Math.max(MIN_ITEM_FONT_SIZE, Math.min(maximum, widthFit, heightFit));
+            const fit = Math.min(MAX_ITEM_FONT_SIZE, widthFit, heightFit);
+            const next = Math.max(minimum, fit);
             const quantized = Math.floor(next * 2) / 2;
             setFontSize((current) => (Math.abs(current - quantized) >= 0.5 ? quantized : current));
         };
@@ -60,56 +60,116 @@ function useAutoFitFontSize(serializedNames: string, baseSize: number) {
             cancelled = true;
             observer.disconnect();
         };
-    }, [serializedNames, baseSize]);
+    }, [serializedNames, minimumSize]);
 
     return { containerRef, fontSize };
 }
 
 function ItemRow({ item }: { item: Item }) {
-    const [name, setName] = useState(item.name);
-    useEffect(() => setName(item.name), [item.name]);
-    const save = () => {
-        if (name.trim() && name !== item.name)
-            router.patch(`/viewer/items/${item.id}`, { name }, { preserveScroll: true });
+    const [active, setActive] = useState(item.active);
+    const [saving, setSaving] = useState(false);
+    useEffect(() => setActive(item.active), [item.active]);
+
+    const updateActive = (next: boolean) => {
+        setActive(next);
+        router.patch(
+            `/viewer/items/${item.id}`,
+            { active: next },
+            {
+                preserveScroll: true,
+                onStart: () => setSaving(true),
+                onFinish: () => setSaving(false),
+                onError: () => setActive(item.active),
+            },
+        );
     };
+
     return (
-        <div className="flex items-center gap-1 rounded bg-white/10 px-1">
-            <button
-                className={item.active ? 'text-green-400' : 'text-zinc-500'}
-                title={item.active ? 'Hide item' : 'Show item'}
-                onClick={() =>
-                    router.patch(`/viewer/items/${item.id}`, { active: !item.active }, { preserveScroll: true })
-                }
-            >
-                {item.active ? '●' : '○'}
-            </button>
-            <input
-                className="min-w-0 flex-1 bg-transparent text-xs outline-none"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                onBlur={save}
-                onKeyDown={(e) => {
-                    if (e.key === 'Enter') save();
-                }}
+        <div className="flex items-stretch">
+            <Toggle
+                checked={active}
+                color="green"
+                iconOn={EyeIcon}
+                iconOff={EyeSlashIcon}
+                label={item.name}
+                loading={saving || undefined}
+                className="min-w-0 flex-1 justify-start rounded-e-none data-checked:border-green-500 data-checked:bg-green-50 data-checked:text-green-900 data-checked:hover:bg-green-100 dark:data-checked:border-green-400 dark:data-checked:bg-green-950/50 dark:data-checked:text-green-100 dark:data-checked:hover:bg-green-900/60"
+                onCheckedChange={updateActive}
             />
-            <button
-                className="text-red-400"
-                title="Delete item"
+            <Button
+                variant="danger"
+                icon={TrashIcon}
+                aria-label={`Delete ${item.name}`}
+                className="shrink-0 rounded-s-none"
                 onClick={() => {
                     if (confirm('Delete item?')) router.delete(`/viewer/items/${item.id}`, { preserveScroll: true });
                 }}
-            >
-                ×
-            </button>
+            />
         </div>
     );
 }
-function CollectionColumn({ column, collections, idle }: { column: Column; collections: Collection[]; idle: boolean }) {
+function FontSizeControl({ collectionId, minimumSize }: { collectionId: number; minimumSize: number }) {
+    const [value, setValue] = useState(String(minimumSize));
+    useEffect(() => setValue(String(minimumSize)), [minimumSize]);
+
+    const save = (size: number) => {
+        const next = Math.min(80, Math.max(10, Math.round(size)));
+        setValue(String(next));
+        if (next !== minimumSize)
+            router.patch(`/viewer/collections/${collectionId}`, { font_size: next }, { preserveScroll: true });
+    };
+
+    const step = (delta: number) => {
+        const current = Number(value);
+        save((Number.isFinite(current) ? current : minimumSize) + delta);
+    };
+
+    const commit = () => {
+        const next = Number(value);
+        if (!value.trim() || !Number.isFinite(next)) {
+            setValue(String(minimumSize));
+            return;
+        }
+        save(next);
+    };
+
+    return (
+        <Input.Group className="w-40">
+            <Button icon={MinusIcon} aria-label="Decrease minimum font size" onClick={() => step(-1)} />
+            <Input
+                type="number"
+                min="10"
+                max="80"
+                aria-label="Minimum font size"
+                value={value}
+                inputClassName="text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                onChange={(event) => setValue(event.target.value)}
+                onBlur={commit}
+                onKeyDown={(event) => {
+                    if (event.key === 'Enter') commit();
+                }}
+            />
+            <Button icon={PlusIcon} aria-label="Increase minimum font size" onClick={() => step(1)} />
+        </Input.Group>
+    );
+}
+
+function CollectionColumn({
+    column,
+    columnIndex,
+    collections,
+    idle,
+}: {
+    column: Column;
+    columnIndex: number;
+    collections: Collection[];
+    idle: boolean;
+}) {
     const c = column.collection!;
     const active = (c.items ?? []).filter((i) => i.active);
-    const baseSize = c.font_size ?? 30;
+    const minimumSize = c.font_size ?? 30;
     const serializedNames = JSON.stringify(active.map((i) => i.name));
-    const { containerRef, fontSize } = useAutoFitFontSize(serializedNames, baseSize);
+    const { containerRef, fontSize } = useAutoFitFontSize(serializedNames, minimumSize);
     return (
         <div className="flex min-w-0 flex-1 flex-col items-center overflow-hidden rounded px-2 py-3 text-center">
             <Modal
@@ -130,8 +190,8 @@ function CollectionColumn({ column, collections, idle }: { column: Column; colle
                         type="number"
                         min="10"
                         max="80"
-                        label="Base font size"
-                        defaultValue={String(baseSize)}
+                        label="Minimum font size"
+                        defaultValue={String(minimumSize)}
                     />
                     <Input name="image" type="file" label="Replacement image" accept="image/jpeg,image/png" />
                     <Button type="submit" variant="primary">
@@ -189,37 +249,12 @@ function CollectionColumn({ column, collections, idle }: { column: Column; colle
             <div
                 className={`mt-2 flex justify-center gap-1 transition ${idle ? 'pointer-events-none opacity-0' : 'opacity-0 hover:opacity-100'}`}
             >
-                <Button
-                    size="xs"
-                    onClick={() =>
-                        router.patch(
-                            `/viewer/collections/${c.id}`,
-                            { font_size: Math.max(10, baseSize - 1) },
-                            { preserveScroll: true },
-                        )
-                    }
-                >
-                    - Base size
-                </Button>
-                <Button
-                    size="xs"
-                    onClick={() =>
-                        router.patch(
-                            `/viewer/collections/${c.id}`,
-                            { font_size: Math.min(80, baseSize + 1) },
-                            { preserveScroll: true },
-                        )
-                    }
-                >
-                    + Base size
-                </Button>
+                <FontSizeControl collectionId={c.id} minimumSize={minimumSize} />
                 <Modal
                     name={`items-${c.id}`}
-                    trigger={
-                        <Button size="xs" variant="primary">
-                            Edit items
-                        </Button>
-                    }
+                    flyout
+                    position={columnIndex >= 2 ? 'left' : 'right'}
+                    trigger={<Button variant="primary">Edit items</Button>}
                 >
                     <h2 className="mb-4 text-lg font-semibold">Items for {c.name}</h2>
                     <Form action={`/viewer/collections/${c.id}/items`} method="post" className="mb-4 flex gap-2">
@@ -228,14 +263,13 @@ function CollectionColumn({ column, collections, idle }: { column: Column; colle
                             Add
                         </Button>
                     </Form>
-                    <div className="space-y-1">
+                    <div className="space-y-2">
                         {(c.items ?? []).map((i) => (
                             <ItemRow key={i.id} item={i} />
                         ))}
                     </div>
                 </Modal>
                 <Button
-                    size="xs"
                     variant="danger"
                     onClick={() => {
                         if (confirm(`Delete ${column.name}?`))
@@ -276,7 +310,7 @@ function EmptyColumn({ column, collections }: { column: Column; collections: Col
                     <Input name="name" label="Name" required />
                     <Input name="puff_count" label="Puff count" />
                     <Input name="volume" label="Volume" />
-                    <Input name="font_size" type="number" label="Base font size" defaultValue="32" />
+                    <Input name="font_size" type="number" label="Minimum font size" defaultValue="32" />
                     <Input name="image" type="file" label="Image" accept="image/jpeg,image/png" />
                     <Button type="submit" variant="primary">
                         Create
@@ -460,9 +494,15 @@ export default function ViewerIndex({
                 </Button>
             </header>
             <div className="flex h-full w-full gap-6 p-4">
-                {columns.map((column) =>
+                {columns.map((column, columnIndex) =>
                     column.collection ? (
-                        <CollectionColumn key={column.id} column={column} collections={collections} idle={idle} />
+                        <CollectionColumn
+                            key={column.id}
+                            column={column}
+                            columnIndex={columnIndex}
+                            collections={collections}
+                            idle={idle}
+                        />
                     ) : (
                         <EmptyColumn key={column.id} column={column} collections={collections} />
                     ),

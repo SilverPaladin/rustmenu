@@ -191,7 +191,7 @@ export default function CollectionEdit({ collection }: { collection: Collection 
                                 type="number"
                                 min="10"
                                 max="80"
-                                label="Base font size (px)"
+                                label="Minimum font size (px)"
                                 defaultValue={String(collection.font_size ?? 30)}
                             />
                             <Button type="submit" variant="primary">
