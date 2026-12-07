@@ -165,35 +165,21 @@ The RustMenu process may also need to run as an administrator or service account
 
 Each location needs its own database.
 
-### Option A: copy an already-imported database
+For a new installation, initialize the database schema:
 
-If the database and images were already imported on the development machine, copy these to the server:
+```bash
+cd C:\rustmenu
+rustmenu.exe migrate --force
+```
+
+To restore or copy an existing installation, copy these files to the same paths on the server:
 
 ```text
 storage/app/database.sqlite
 storage/app/public/collection-images/
 ```
 
-Then run:
-
-```bash
-cd C:\rustmenu
-rustmenu.exe migrate --force
-```
-
-### Option B: import on the location's server
-
-Copy the legacy location-specific SQLite database and legacy `storage/app/public` directory to the server, then run:
-
-```bash
-cd C:\rustmenu
-rustmenu.exe migrate --force
-rustmenu.exe menu:import-legacy "C:\path\to\legacy\database.sqlite" "C:\path\to\legacy\storage\app\public"
-```
-
-Repeat this independently on each location's server using that location's own legacy database.
-
-The importer is intended for an empty RustMenu database. It preserves legacy IDs and will refuse to import into a database that already contains menu data.
+Then run `rustmenu.exe migrate --force` to apply any newer migrations. Always copy the collection-images directory together with the database; images are stored on disk rather than inside SQLite.
 
 ## 6. Test the server manually
 
@@ -296,4 +282,4 @@ Location 2 server
 
 This keeps each location completely independent. It also allows both servers to use port 80 because they are separate machines with separate IP addresses/hostnames.
 
-Do not copy location 1's database over location 2's database unless you intend to replace location 2's data. Merging two populated legacy databases requires ID remapping and is not performed by the normal import command.
+Do not copy location 1's database over location 2's database unless you intend to replace location 2's data. The application does not merge two populated databases or remap their IDs.

@@ -1,4 +1,3 @@
-mod import_legacy_menu;
 mod inspire;
 
 use laravel::schedule::{self, Schedule};
